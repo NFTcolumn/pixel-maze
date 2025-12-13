@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pixel Maze Racer</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- React and ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+
+    <!-- Babel for JSX transformation -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        function PonyRaceGame() {
+  const canvasRef = useRef(null);
+  const [gameOver, setGameOver] = useState(false);
+  const [playerTime, setPlayerTime] = useState(0);
+  const [difficulty, setDifficulty] = useState('Medium');
+  const [gameStarted, setGameStarted] = useState(false);
+  const [showColorPicker, setShowColorPicker] = useState(true);
+  const [playerColor, setPlayerColor] = useState('#00ff00');
+  const [obstacles, setObstacles] = useState([]);
+  const [selectedDifficulty, setSelectedDifficulty] = useState('Medium');
+  const [obstacleCount, setObstacleCount] = useState(0);
+  const [nextObstacleIn, setNextObstacleIn] = useState(0);
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [isTopScore, setIsTopScore] = useState(false);
+  const [walletAddress, setWalletAddress] = useState('');
+  const [isConnecting, setIsConnecting] = useState(false);
+  const [playerName, setPlayerName] = useState('');
+  const [selectedAnimal, setSelectedAnimal] = useState('pony');
+
+  // 7 Different animals
+  const animalTypes = [
+    { id: 'pony', name: '🐴 Pony', icon: '🐴' },
+    { id: 'gorilla', name: '🦍 Gorilla', icon: '🦍' },
+    { id: 'camel', name: '🐫 Camel', icon: '🐫' },
+    { id: 'duck', name: '🦆 Duck', icon: '🦆' },
+    { id: 'person', name: '🏃 Person', icon: '🏃' },
+    { id: 'pepe', name: '🐸 Pepe', icon: '🐸' },
+    { id: 'cat', name: '🐱 Cat', icon: '🐱' }
+  ];
+
+  // 7 Different pony colors
+  const ponyColors = [
+    { name: 'Emerald Green', color: '#00ff00', dark: '#006600', light: '#88ff88' },
+    { name: 'Hot Pink', color: '#ff00ff', dark: '#cc00cc', light: '#ff88ff' },
+    { name: 'Sky Blue', color: '#00bfff', dark: '#0066cc', light: '#88ddff' },
+    { name: 'Sunset Orange', color: '#ff8800', dark: '#cc5500', light: '#ffbb66' },
+    { name: 'Royal Purple', color: '#9966ff', dark: '#6633cc', light: '#bb99ff' },
+    { name: 'Cherry Red', color: '#ff3333', dark: '#cc0000', light: '#ff8888' },
+    { name: 'Golden Yellow', color: '#ffdd00', dark: '#ccaa00', light: '#ffee88' }
+  ];
+
+  // Difficulty settings
+  const difficultyLevels = [
+    {
+      name: 'Easy',
+      color: '#00ff00',
+      icon: '😊',
+      description: 'Simple paths',
+      mazeComplexity: 0.3,
+      mazeDensity: 0.3,
+      obstacleCount: [2, 4],
+      obstacleFrequency: [5000, 7000]
+    },
+    {
+      name: 'Medium',
+      color: '#ffaa00',
+      icon: '🙂',
+      description: 'Balanced',
+      mazeComplexity: 0.5,
+      mazeDensity: 0.5,
+      obstacleCount: [3, 6],
+      obstacleFrequency: [3000, 5000]
+    },
+    {
+      name: 'Hard',
+      color: '#ff6600',
+      icon: '😰',
+      description: 'Complex maze',
+      mazeComplexity: 0.7,
+      mazeDensity: 0.7,
+      obstacleCount: [4, 8],
+      obstacleFrequency: [2000, 4000]
+    },
+    {
+      name: 'Pro',
+      color: '#ff0000',
+      icon: '💀',
+      description: 'Insane!',
+      mazeComplexity: 0.9,
+      mazeDensity: 0.9,
+      obstacleCount: [5, 10],
+      obstacleFrequency: [1000, 3000]
+    }
+  ];
+
+  const keysRef = useRef({});
+  const startTimeRef = useRef(null);
+  const timerIntervalRef = useRef(null);
+  const mazeRef = useRef(null);
+  const startPosRef = useRef({ x: 0, y: 0 });
+  const finishPosRef = useRef({ x: 0, y: 0 });
+  const obstacleTimerRef = useRef(null);
+
+  const gameStateRef = useRef({
+    player: {
+      x: 60,
+      y: 60,
+      color: '#00ff00',
+      running: false,
+      finishTime: null,
+      animal: 'pony'
+    }
+  });
+
+  useEffect(() => {
+    gameStateRef.current.player.color = playerColor;
+    gameStateRef.current.player.animal = selectedAnimal;
+  }, [playerColor, selectedAnimal]);
+
+  const CELL_SIZE = 40;
+  const COLS = 20;
+  const ROWS = 15;
+  const WALK_SPEED = 2;
+  const RUN_SPEED = 4;
+
+  // Connect Wallet (Mock - replace with real Web3)
+  const connectWallet = async () => {
+    setIsConnecting(true);
+    setTimeout(() => {
+      setWalletAddress('0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb');
+      setIsConnecting(false);
+      loadLeaderboard();
+    }, 1000);
+  };
+
+  // Load leaderboard
+  const loadLeaderboard = () => {
+    // Mock data - in production, this will load from blockchain
+    const mockData = [
+      { address: '0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb', time: 12340, animal: 'pony' },
+      { address: '0x8Ba1f109551bD432803012645Ac136ddd64DBA72', time: 13450, animal: 'duck' },
+      { address: '0xdD2FD4581271e230360230F9337D5c0430Bf44C0', time: 14560, animal: 'pepe' },
+      { address: '0x2546BcD3c84621e976D8185a91A922aE77ECEc30', time: 15670, animal: 'gorilla' },
+      { address: '0x95222290DD7278Aa3Ddd389Cc1E1d165CC4BAfe5', time: 16780, animal: 'cat' },
+      { address: '0xF977814e90dA44bFA03b6295A0616a897441aceC', time: 17890, animal: 'camel' },
+      { address: '0x28C6c06298d514Db089934071355E5743bf21d60', time: 18900, animal: 'person' }
+    ];
+    setLeaderboard(mockData);
+  };
+
+  // Submit score
+  const submitScore = (time) => {
+    const isTop7 = leaderboard.length < 7 || time < leaderboard[6].time;
+    setIsTopScore(isTop7);
+
+    if (isTop7) {
+      // In production: await contract.submitTime(selectedDifficulty, time, selectedAnimal)
+      const newEntry = {
+        address: walletAddress, // Full wallet address on blockchain
+        time: time,
+        animal: selectedAnimal // Store which animal they raced with
+      };
+
+      const updated = [...leaderboard, newEntry]
+        .sort((a, b) => a.time - b.time)
+        .slice(0, 7);
+
+      setLeaderboard(updated);
+      console.log('🏆 TOP 7 SCORE SUBMITTED TO BLOCKCHAIN!', newEntry);
+    }
+  };
+
+  const generateMaze = (difficultyName) => {
+    const diffSettings = difficultyLevels.find(d => d.name === difficultyName) || difficultyLevels[1];
+    const maze = Array(ROWS).fill(null).map(() => Array(COLS).fill(1));
+
+    const stack = [];
+    const visited = Array(ROWS).fill(null).map(() => Array(COLS).fill(false));
+
+    const startRow = Math.floor(Math.random() * (ROWS - 4)) + 2;
+    const startCol = 1;
+
+    maze[startRow][startCol] = 0;
+    visited[startRow][startCol] = true;
+    stack.push([startRow, startCol]);
+
+    const directions = [[-2, 0], [2, 0], [0, -2], [0, 2]];
+
+    while (stack.length > 0) {
+      const [currentRow, currentCol] = stack[stack.length - 1];
+      const shuffled = directions.sort(() => Math.random() - 0.5);
+      let foundNext = false;
+
+      for (const [dr, dc] of shuffled) {
+        const newRow = currentRow + dr;
+        const newCol = currentCol + dc;
+
+        if (newRow > 0 && newRow < ROWS - 1 &&
+            newCol > 0 && newCol < COLS - 1 &&
+            !visited[newRow][newCol]) {
+
+          maze[currentRow + dr/2][currentCol + dc/2] = 0;
+          maze[newRow][newCol] = 0;
+          visited[newRow][newCol] = true;
+          stack.push([newRow, newCol]);
+          foundNext = true;
+          break;
+        }
+      }
+
+      if (!foundNext) stack.pop();
+    }
+
+    const extraPaths = Math.floor(diffSettings.mazeComplexity * 30);
+    for (let i = 0; i < extraPaths; i++) {
+      const row = Math.floor(Math.random() * (ROWS - 2)) + 1;
+      const col = Math.floor(Math.random() * (COLS - 2)) + 1;
+      if (Math.random() > diffSettings.mazeDensity) {
+        maze[row][col] = 0;
+      }
+    }
+
+    for (let i = 0; i < COLS; i++) {
+      maze[0][i] = 1;
+      maze[ROWS - 1][i] = 1;
+    }
+    for (let i = 0; i < ROWS; i++) {
+      maze[i][0] = 1;
+      maze[i][COLS - 1] = 1;
+    }
+
+    let finishRow;
+    do {
+      finishRow = Math.floor(Math.random() * (ROWS - 4)) + 2;
+    } while (Math.abs(finishRow - startRow) < 3);
+
+    const finishCol = COLS - 2;
+    maze[finishRow][finishCol] = 2;
+    maze[startRow][startCol] = 0;
+    maze[startRow][startCol + 1] = 0;
+    maze[finishRow][finishCol - 1] = 0;
+
+    startPosRef.current = { x: startCol, y: startRow };
+    finishPosRef.current = { x: finishCol, y: finishRow };
+
+    return maze;
+  };
+
+  const initializeGame = () => {
+    setDifficulty(selectedDifficulty);
+    mazeRef.current = generateMaze(selectedDifficulty);
+
+    const startX = (startPosRef.current.x * CELL_SIZE) + CELL_SIZE / 2;
+    const startY = (startPosRef.current.y * CELL_SIZE) + CELL_SIZE / 2;
+
+    gameStateRef.current.player.x = startX;
+    gameStateRef.current.player.y = startY;
+    gameStateRef.current.player.finishTime = null;
+    gameStateRef.current.player.animal = selectedAnimal;
+
+    setPlayerTime(0);
+    setGameOver(false);
+    setGameStarted(false);
+    setIsTopScore(false);
+    startTimeRef.current = null;
+    setObstacles([]);
+
+    if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+    if (obstacleTimerRef.current) clearTimeout(obstacleTimerRef.current);
+  };
+
+  const spawnRandomObstacle = () => {
+    if (!mazeRef.current) return;
+
+    const diffSettings = difficultyLevels.find(d => d.name === selectedDifficulty) || difficultyLevels[1];
+    const validCells = [];
+
+    for (let row = 1; row < ROWS - 1; row++) {
+      for (let col = 1; col < COLS - 1; col++) {
+        if (mazeRef.current[row][col] === 0) {
+          const distFromStart = Math.abs(row - startPosRef.current.y) + Math.abs(col - startPosRef.current.x);
+          if (distFromStart > 3) {
+            validCells.push({ row, col });
+          }
+        }
+      }
+    }
+
+    if (validCells.length > 0) {
+      const [minObs, maxObs] = diffSettings.obstacleCount;
+      const numObstacles = Math.floor(Math.random() * (maxObs - minObs + 1)) + minObs;
+      const newObstacles = [];
+
+      for (let i = 0; i < numObstacles && validCells.length > 0; i++) {
+        const randomIndex = Math.floor(Math.random() * validCells.length);
+        const cell = validCells.splice(randomIndex, 1)[0];
+
+        newObstacles.push({
+          row: cell.row,
+          col: cell.col,
+          id: Date.now() + i,
+          type: Math.random() > 0.5 ? 'rock' : 'barrel'
+        });
+      }
+
+      setObstacles(newObstacles);
+      setObstacleCount(newObstacles.length);
+
+      setTimeout(() => {
+        setObstacles([]);
+        setObstacleCount(0);
+      }, 1500);
+    }
+  };
+
+  useEffect(() => {
+    initializeGame();
+    loadLeaderboard();
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === ' ') e.preventDefault();
+
+      const key = e.key.toLowerCase();
+      keysRef.current[key] = true;
+
+      if (!gameStarted && !gameOver) {
+        setGameStarted(true);
+        startTimeRef.current = Date.now();
+
+        timerIntervalRef.current = setInterval(() => {
+          const elapsed = Date.now() - startTimeRef.current;
+          if (!gameStateRef.current.player.finishTime) {
+            setPlayerTime(elapsed);
+          }
+        }, 10);
+
+        spawnRandomObstacle();
+
+        const diffSettings = difficultyLevels.find(d => d.name === selectedDifficulty) || difficultyLevels[1];
+
+        const scheduleNextObstacle = () => {
+          const [minFreq, maxFreq] = diffSettings.obstacleFrequency;
+          const nextSpawnDelay = Math.floor(Math.random() * (maxFreq - minFreq)) + minFreq;
+
+          let countdown = nextSpawnDelay;
+          const countdownInterval = setInterval(() => {
+            countdown -= 100;
+            setNextObstacleIn(Math.max(0, countdown));
+            if (countdown <= 0) clearInterval(countdownInterval);
+          }, 100);
+
+          obstacleTimerRef.current = setTimeout(() => {
+            spawnRandomObstacle();
+            scheduleNextObstacle();
+          }, nextSpawnDelay);
+        };
+
+        scheduleNextObstacle();
+      }
+
+      if (e.key === 'Shift' || e.key === ' ') {
+        gameStateRef.current.player.running = true;
+      }
+    };
+
+    const handleKeyUp = (e) => {
+      if (e.key === ' ') e.preventDefault();
+
+      const key = e.key.toLowerCase();
+      keysRef.current[key] = false;
+
+      if (e.key === 'Shift' || e.key === ' ') {
+        gameStateRef.current.player.running = false;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+      if (obstacleTimerRef.current) clearTimeout(obstacleTimerRef.current);
+    };
+  }, [gameStarted, gameOver, selectedDifficulty]);
+
+  const movePlayer = (player, dx, dy) => {
+    if (gameOver || player.finishTime) return;
+
+    const speed = player.running ? RUN_SPEED : WALK_SPEED;
+    const newX = player.x + dx * speed;
+    const newY = player.y + dy * speed;
+
+    const playerSize = 12;
+    const points = [
+      {x: newX - playerSize, y: newY - playerSize},
+      {x: newX + playerSize, y: newY - playerSize},
+      {x: newX - playerSize, y: newY + playerSize},
+      {x: newX + playerSize, y: newY + playerSize}
+    ];
+
+    let canMove = true;
+    for (let point of points) {
+      const col = Math.floor(point.x / CELL_SIZE);
+      const row = Math.floor(point.y / CELL_SIZE);
+
+      if (row >= 0 && row < ROWS && col >= 0 && col < COLS) {
+        if (mazeRef.current[row][col] === 1) {
+          canMove = false;
+          break;
+        }
+
+        const hitObstacle = obstacles.some(obs => obs.row === row && obs.col === col);
+        if (hitObstacle) {
+          canMove = false;
+          break;
+        }
+      }
+    }
+
+    if (canMove) {
+      player.x = newX;
+      player.y = newY;
+    }
+
+    const col = Math.floor(player.x / CELL_SIZE);
+    const row = Math.floor(player.y / CELL_SIZE);
+
+    if (mazeRef.current[row][col] === 2 && !player.finishTime) {
+      const finishTime = Date.now() - startTimeRef.current;
+      player.finishTime = finishTime;
+      setPlayerTime(finishTime);
+      setGameOver(true);
+
+      if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+      if (obstacleTimerRef.current) clearTimeout(obstacleTimerRef.current);
+
+      submitScore(finishTime);
+    }
+  };
+
+  const update = () => {
+    if (gameOver) return;
+
+    const keys = keysRef.current;
+    const { player } = gameStateRef.current;
+
+    if (keys['w'] || keys['arrowup']) movePlayer(player, 0, -1);
+    if (keys['s'] || keys['arrowdown']) movePlayer(player, 0, 1);
+    if (keys['a'] || keys['arrowleft']) movePlayer(player, -1, 0);
+    if (keys['d'] || keys['arrowright']) movePlayer(player, 1, 0);
+  };
+
+  const drawMaze = (ctx) => {
+    if (!mazeRef.current) return;
+
+    for (let row = 0; row < ROWS; row++) {
+      for (let col = 0; col < COLS; col++) {
+        const x = col * CELL_SIZE;
+        const y = row * CELL_SIZE;
+
+        if (mazeRef.current[row][col] === 1) {
+          ctx.fillStyle = '#444';
+          ctx.fillRect(x, y, CELL_SIZE, CELL_SIZE);
+          ctx.strokeStyle = '#666';
+          ctx.strokeRect(x, y, CELL_SIZE, CELL_SIZE);
+        } else if (mazeRef.current[row][col] === 2) {
+          ctx.fillStyle = '#FFD700';
+          ctx.fillRect(x, y, CELL_SIZE, CELL_SIZE);
+          ctx.fillStyle = '#FF0000';
+          ctx.font = 'bold 20px Arial';
+          ctx.textAlign = 'center';
+          ctx.fillText('🏁', x + CELL_SIZE/2, y + CELL_SIZE/2 + 7);
+        } else {
+          ctx.fillStyle = '#222';
+          ctx.fillRect(x, y, CELL_SIZE, CELL_SIZE);
+        }
+      }
+    }
+
+    const startX = startPosRef.current.x * CELL_SIZE;
+    const startY = startPosRef.current.y * CELL_SIZE;
+    ctx.fillStyle = '#00FF00';
+    ctx.font = 'bold 20px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('🚀', startX + CELL_SIZE/2, startY + CELL_SIZE/2 + 7);
+
+    obstacles.forEach((obstacle) => {
+      const x = obstacle.col * CELL_SIZE;
+      const y = obstacle.row * CELL_SIZE;
+
+      const flash = Math.sin(Date.now() / 100) * 0.3 + 0.7;
+      const pulse = Math.sin(Date.now() / 150) * 4;
+
+      ctx.fillStyle = `rgba(255, 0, 0, ${flash * 0.5})`;
+      ctx.fillRect(x, y, CELL_SIZE, CELL_SIZE);
+
+      if (obstacle.type === 'rock') {
+        ctx.fillStyle = '#654321';
+        ctx.fillRect(x + 4, y + 4 + pulse, 32, 32);
+        ctx.fillStyle = '#8B4513';
+        ctx.fillRect(x + 6, y + 6 + pulse, 28, 28);
+        ctx.fillStyle = '#A0522D';
+        ctx.fillRect(x + 10, y + 10 + pulse, 20, 20);
+        ctx.fillStyle = '#D2691E';
+        ctx.fillRect(x + 8, y + 8 + pulse, 8, 8);
+      } else {
+        ctx.fillStyle = '#8B4513';
+        ctx.fillRect(x + 6, y + 4 + pulse, 28, 32);
+        ctx.fillStyle = '#CD853F';
+        ctx.fillRect(x + 8, y + 6 + pulse, 24, 28);
+        ctx.fillStyle = '#2F4F4F';
+        ctx.fillRect(x + 6, y + 12 + pulse, 28, 3);
+        ctx.fillRect(x + 6, y + 22 + pulse, 28, 3);
+        ctx.fillStyle = '#FFD700';
+        ctx.fillRect(x + 12, y + 8 + pulse, 4, 4);
+      }
+
+      ctx.strokeStyle = flash > 0.8 ? '#FF0000' : '#FFFF00';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(x + 2, y + 2, CELL_SIZE - 4, CELL_SIZE - 4);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 12px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText('⚠️', x + CELL_SIZE/2, y + CELL_SIZE - 4);
+    });
+  };
+
+  const drawPlayer = (ctx, player) => {
+    const alpha = player.finishTime ? 0.5 : 1.0;
+    ctx.globalAlpha = alpha;
+
+    const animSpeed = player.running ? 80 : 200;
+    const animFrame = Math.floor(Date.now() / animSpeed) % 4;
+    const bounceOffset = player.running ? Math.sin(Date.now() / 100) * 4 : 0;
+
+    const x = player.x;
+    const y = player.y + bounceOffset;
+
+    const colorData = ponyColors.find(c => c.color === player.color) || ponyColors[0];
+    const bodyColor = colorData.color;
+    const darkColor = colorData.dark;
+    const lightColor = colorData.light;
+
+    const animalType = player.animal || 'pony';
+
+    // Just draw a simple colored square for simplicity in this demo
+    ctx.fillStyle = bodyColor;
+    ctx.fillRect(x - 15, y - 15, 30, 30);
+
+    // Draw emoji of the animal
+    ctx.font = 'bold 24px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const animal = animalTypes.find(a => a.id === animalType);
+    if (animal) {
+      ctx.fillText(animal.icon, x, y);
+    }
+
+    // Speed lines when running
+    if (player.running && !player.finishTime) {
+      ctx.strokeStyle = player.color;
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 5; i++) {
+        ctx.beginPath();
+        ctx.moveTo(x - 20 - i*5, y - 6 + i*2);
+        ctx.lineTo(x - 26 - i*5, y - 6 + i*2);
+        ctx.stroke();
+      }
+    }
+
+    ctx.globalAlpha = 1.0;
+  };
+
+  const draw = (ctx) => {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, 800, 600);
+    drawMaze(ctx);
+    drawPlayer(ctx, gameStateRef.current.player);
+  };
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const ctx = canvas.getContext('2d');
+    let animationFrameId;
+
+    const gameLoop = () => {
+      update();
+      draw(ctx);
+      animationFrameId = requestAnimationFrame(gameLoop);
+    };
+
+    gameLoop();
+
+    return () => cancelAnimationFrame(animationFrameId);
+  }, []);
+
+  const formatTime = (ms) => {
+    const seconds = Math.floor(ms / 1000);
+    const milliseconds = Math.floor((ms % 1000) / 10);
+    return `${seconds}.${milliseconds.toString().padStart(2, '0')}s`;
+  };
+
+  const resetGame = () => {
+    initializeGame();
+    setShowColorPicker(true);
+  };
+
+  const startGame = () => {
+    setShowColorPicker(false);
+    initializeGame();
+  };
+
+  return (
+    <div className="flex flex-col items-center justify-center min-h-screen bg-gradient-to-br from-blue-900 via-blue-800 to-blue-900 p-4">
+
+      {showColorPicker && (
+        <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-90 z-50 overflow-y-auto py-8">
+          <div className="bg-gradient-to-br from-purple-900 to-blue-900 border-4 border-yellow-400 rounded-lg p-8 max-w-4xl">
+            <h2 className="text-4xl font-bold text-white text-center mb-6">🏁 PIXEL RACER 🏁</h2>
+
+            <div className="mb-6 bg-black bg-opacity-50 p-4 rounded-lg text-center">
+              {!walletAddress ? (
+                <div>
+                  <div className="text-white text-sm mb-3">
+                    Connect your wallet to submit scores to the blockchain leaderboard
+                  </div>
+                  <button
+                    onClick={connectWallet}
+                    disabled={isConnecting}
+                    className="bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-8 rounded-lg text-lg"
+                  >
+                    {isConnecting ? '⏳ Connecting...' : '🔗 Connect Wallet'}
+                  </button>
+                </div>
+              ) : (
+                <div className="text-white">
+                  <div className="text-sm mb-1">✅ Wallet Connected</div>
+                  <div className="font-mono text-sm bg-gray-800 p-2 rounded">{walletAddress}</div>
+                  <div className="text-xs mt-2 opacity-75">Your times will be recorded on-chain</div>
+                </div>
+              )}
+            </div>
+
+            <div className="mb-6 bg-black bg-opacity-50 p-6 rounded-lg">
+              <h3 className="text-2xl font-bold text-white text-center mb-4">⚡ Difficulty ⚡</h3>
+              <div className="grid grid-cols-4 gap-4">
+                {difficultyLevels.map((level) => (
+                  <button
+                    key={level.name}
+                    onClick={() => setSelectedDifficulty(level.name)}
+                    className={`p-4 rounded-lg border-4 transition transform hover:scale-105 ${
+                      selectedDifficulty === level.name ? 'border-white scale-110' : 'border-gray-600'
+                    }`}
+                    style={{backgroundColor: level.color}}
+                  >
+                    <div className="text-4xl mb-2">{level.icon}</div>
+                    <div className="text-white font-bold text-lg">{level.name}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="mb-6 bg-black bg-opacity-50 p-6 rounded-lg">
+              <h3 className="text-2xl font-bold text-white text-center mb-4">🦁 Choose Your Racer 🦁</h3>
+              <div className="grid grid-cols-4 gap-3">
+                {animalTypes.map((animal) => (
+                  <button
+                    key={animal.id}
+                    onClick={() => setSelectedAnimal(animal.id)}
+                    className={`p-4 rounded-lg border-4 transition transform hover:scale-105 ${
+                      selectedAnimal === animal.id ? 'border-white scale-110 bg-blue-600' : 'border-gray-600 bg-gray-700'
+                    }`}
+                  >
+                    <div className="text-5xl mb-2">{animal.icon}</div>
+                    <div className="text-white font-bold text-sm text-center">{animal.name}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="mb-6 bg-black bg-opacity-50 p-6 rounded-lg">
+              <h3 className="text-2xl font-bold text-white text-center mb-4">🎨 Color</h3>
+              <div className="grid grid-cols-4 gap-3">
+                {ponyColors.map((colorData) => (
+                  <button
+                    key={colorData.name}
+                    onClick={() => setPlayerColor(colorData.color)}
+                    className={`p-3 rounded-lg border-4 transition ${
+                      playerColor === colorData.color ? 'border-white' : 'border-gray-600'
+                    }`}
+                    style={{backgroundColor: colorData.color}}
+                  >
+                    <div className="text-white font-bold text-sm text-center">{colorData.name}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              onClick={startGame}
+              className="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-4 px-8 rounded-lg text-2xl"
+            >
+              🏁 START RACE! 🏁
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="flex gap-4 w-full max-w-6xl mb-4">
+        <div className="flex-1 bg-black bg-opacity-60 p-4 rounded-lg">
+          <h1 className="text-3xl font-bold text-white text-center mb-2">🏁 PIXEL MAZE RACE 🏁</h1>
+          <p className="text-white text-center">Difficulty: <span className="font-bold text-yellow-400">{difficulty}</span></p>
+          <div className="text-center p-3 rounded-lg mt-4" style={{backgroundColor: playerColor + '33'}}>
+            <div className="font-bold text-lg" style={{color: playerColor}}>Your Time</div>
+            <div className="text-white text-3xl font-mono">{formatTime(playerTime)}</div>
+          </div>
+        </div>
+
+        <div className="w-80 bg-black bg-opacity-60 p-4 rounded-lg border-4 border-yellow-400">
+          <h2 className="text-2xl font-bold text-yellow-400 text-center mb-3">🏆 TOP 7 🏆</h2>
+          <div className="text-white text-xs text-center mb-3">{difficulty} Difficulty</div>
+          {leaderboard.map((entry, index) => {
+            const animal = animalTypes.find(a => a.id === entry.animal);
+            const animalIcon = animal ? animal.icon : '🏇';
+
+            return (
+              <div
+                key={index}
+                className={`p-2 mb-2 rounded text-sm ${
+                  index === 0 ? 'bg-yellow-600' :
+                  index === 1 ? 'bg-gray-400' :
+                  index === 2 ? 'bg-orange-600' :
+                  'bg-gray-700'
+                }`}
+              >
+                <div className="flex justify-between items-center text-white">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xl font-bold">#{index + 1}</span>
+                    <span className="text-2xl">{animalIcon}</span>
+                    <div>
+                      <div className="font-mono text-xs">{entry.address.slice(0, 6)}...{entry.address.slice(-4)}</div>
+                    </div>
+                  </div>
+                  <div className="font-mono font-bold">{formatTime(entry.time)}</div>
+                </div>
+              </div>
+            );
+          })}
+          {leaderboard.length === 0 && (
+            <div className="text-white text-center text-sm opacity-50 mt-4">
+              No scores yet. Be the first!
+            </div>
+          )}
+        </div>
+      </div>
+
+      <canvas
+        ref={canvasRef}
+        width={800}
+        height={600}
+        className="border-4 border-white shadow-2xl"
+      />
+
+      {gameStarted && !gameOver && (
+        <div className="mt-4 w-full max-w-6xl">
+          <div className={`p-4 rounded-lg text-center ${
+            obstacleCount > 0 ? 'bg-red-600 animate-pulse' : 'bg-gray-700'
+          }`}>
+            <div className="text-white text-2xl font-bold">
+              {obstacleCount > 0 ? `🚨 ${obstacleCount} OBSTACLES! 🚨` : '✅ Clear'}
+            </div>
+            <div className="text-white">Next in: {(nextObstacleIn / 1000).toFixed(1)}s</div>
+          </div>
+        </div>
+      )}
+
+      {gameOver && (
+        <div className="fixed inset-0 flex items-center justify-center bg-black bg-opacity-90 z-50">
+          <div className="bg-black border-4 border-yellow-400 rounded-lg p-10 text-center">
+            <div className="text-4xl text-white mb-4">
+              {isTopScore ? '🎉 TOP 7! 🎉' : '🏁 FINISHED! 🏁'}
+            </div>
+            <div className="text-3xl mb-6" style={{color: playerColor}}>
+              {formatTime(playerTime)}
+            </div>
+            {isTopScore && (
+              <div className="text-xl text-yellow-400 mb-4 animate-pulse">
+                ⭐ LEADERBOARD! ⭐
+              </div>
+            )}
+            <button
+              onClick={resetGame}
+              className="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded text-xl mr-3"
+            >
+              New Race
+            </button>
+            <button
+              onClick={() => {
+                setGameOver(false);
+                setShowColorPicker(false);
+                initializeGame();
+              }}
+              className="bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-8 rounded text-xl"
+            >
+              Try Again
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+        // Render the app
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<PonyRaceGame />);
+    </script>
+</body>
+</html>
